@@ -40,4 +40,14 @@ impl Board {
         self.pieces[color.index() as usize][piece.index() as usize].set_bit(new_square);
         self.pieces[color.index() as usize][piece.index() as usize].clear_bit(old_square);
     }
+    pub fn check_if_square_occupied(&self, square: u8) -> bool {
+        for x in 0..=1 {
+            for y in 0..=5 {
+                if self.pieces[x as usize][y as usize].check_if_bit_set(square) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
 }
