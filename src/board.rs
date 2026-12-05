@@ -1,6 +1,7 @@
 use crate::bitboard::Bitboard;
 use crate::color::Color;
 use crate::pieces::Piece;
+use crate::square::Square;
 pub struct Board {
     pub pieces: [[Bitboard; 6]; 2], // pieces[color][piece_type]
     move_counter: u64,
@@ -40,14 +41,25 @@ impl Board {
     pub fn increment_move_counter(&mut self) {
         self.move_counter += 1;
     }
-    pub fn get_king_position(&self) -> u8 {
-        self.king_position[self.current_color.index() as usize]
+    pub fn get_king_position(&self, color: Color) -> u8 {
+        self.king_position[color.index() as usize]
     }
     pub fn get_current_color(&self) -> Color {
         self.current_color
     }
-    pub fn change_king_position(&mut self, square: u8) {
-        self.king_position[self.current_color.index() as usize] = square;
+    pub fn piece_at(&self, square: Square) -> Option<(Color, Piece)> {
+        let sq = square.index();
+        for index in 0..2u8 {
+            for piece_index in 0..6u8 {
+                if self.pieces[index as usize][piece_index as usize].check_if_bit_set(sq) {
+                    return Some((Color::get_color(index), Piece::get_piece(piece_index)));
+                }
+            }
+        }
+        None
+    }
+    pub fn change_king_position(&mut self, square: u8, color: Color) {
+        self.king_position[color.index() as usize] = square;
     }
     pub fn piece_move(&mut self, piece: Piece, color: Color, old_square: u8, new_square: u8) {
         self.pieces[color.index() as usize][piece.index() as usize].set_bit(new_square);
