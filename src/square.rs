@@ -1,6 +1,6 @@
 #![allow(unused)]
 /// Each Chessboard square has a (File,Rank) A1 .. H8
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub enum File {
     A = 0,
     B,
@@ -28,7 +28,7 @@ impl File {
     /// Caller is expected to ensure this is always true
     pub fn new(index: u8) -> Self {
         assert!(index < 8);
-        Self::ALL[index as usize].clone()
+        Self::ALL[index as usize]
     }
     pub fn from_char(ch: char) -> Option<File> {
         Some(match ch {
@@ -39,7 +39,7 @@ impl File {
             'e' => File::E,
             'f' => File::F,
             'g' => File::G,
-            'H' => File::H,
+            'h' => File::H,
             _ => return None,
         })
     }
@@ -71,7 +71,7 @@ impl File {
         self as u8
     }
 }
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub enum Rank {
     First = 0,
     Second,
@@ -99,7 +99,7 @@ impl Rank {
     /// Caller is expected to ensure this is always true
     pub fn new(index: u8) -> Self {
         assert!(index < 8);
-        Self::ALL[index as usize].clone()
+        Self::ALL[index as usize]
     }
     pub fn from_char(ch: char) -> Option<Rank> {
         Some(match ch {
@@ -132,34 +132,33 @@ impl Rank {
 }
 #[rustfmt::skip]
 #[repr(u8)]
-#[derive(Debug,Clone)]
+#[derive(Debug,Clone,Copy)]
 pub enum Square {
-    A1 = 0, A2, A3, A4, A5, A6, A7, A8,
-    B1, B2, B3, B4, B5, B6, B7, B8,
-    C1, C2, C3, C4, C5, C6, C7, C8,
-    D1, D2, D3, D4, D5, D6, D7, D8,
-    E1, E2, E3, E4, E5, E6, E7, E8,
-    F1, F2, F3, F4, F5, F6, F7, F8,
-    G1, G2, G3, G4, G5, G6, G7, G8,
-    H1, H2, H3, H4, H5, H6, H7, H8,
-
+    A1 = 0, B1, C1, D1, E1, F1, G1, H1,
+    A2, B2, C2, D2, E2, F2, G2, H2,
+    A3, B3, C3, D3, E3, F3, G3, H3,
+    A4, B4, C4, D4, E4, F4, G4, H4,
+    A5, B5, C5, D5, E5, F5, G5, H5,
+    A6, B6, C6, D6, E6, F6, G6, H6,
+    A7, B7, C7, D7, E7, F7, G7, H7,
+    A8, B8, C8, D8, E8, F8, G8, H8,
 }
 
 impl Square {
     #[rustfmt::skip]
-    pub const ALL:[Square;64] = [
-        Square::A1, Square::A2, Square::A3, Square::A4, Square::A5, Square::A6, Square::A7, Square::A8,
-        Square::B1, Square::B2, Square::B3, Square::B4, Square::B5, Square::B6, Square::B7, Square::B8,
-        Square::C1, Square::C2, Square::C3, Square::C4, Square::C5, Square::C6, Square::C7, Square::C8,
-        Square::D1, Square::D2, Square::D3, Square::D4, Square::D5, Square::D6, Square::D7, Square::D8,
-        Square::E1, Square::E2, Square::E3, Square::E4, Square::E5, Square::E6, Square::E7, Square::E8,
-        Square::F1, Square::F2, Square::F3, Square::F4, Square::F5, Square::F6, Square::F7, Square::F8,
-        Square::G1, Square::G2, Square::G3, Square::G4, Square::G5, Square::G6, Square::G7, Square::G8,
-        Square::H1, Square::H2, Square::H3, Square::H4, Square::H5, Square::H6, Square::H7, Square::H8,
+    pub const ALL: [Square; 64] = [
+        Square::A1, Square::B1, Square::C1, Square::D1, Square::E1, Square::F1, Square::G1, Square::H1,
+        Square::A2, Square::B2, Square::C2, Square::D2, Square::E2, Square::F2, Square::G2, Square::H2,
+        Square::A3, Square::B3, Square::C3, Square::D3, Square::E3, Square::F3, Square::G3, Square::H3,
+        Square::A4, Square::B4, Square::C4, Square::D4, Square::E4, Square::F4, Square::G4, Square::H4,
+        Square::A5, Square::B5, Square::C5, Square::D5, Square::E5, Square::F5, Square::G5, Square::H5,
+        Square::A6, Square::B6, Square::C6, Square::D6, Square::E6, Square::F6, Square::G6, Square::H6,
+        Square::A7, Square::B7, Square::C7, Square::D7, Square::E7, Square::F7, Square::G7, Square::H7,
+        Square::A8, Square::B8, Square::C8, Square::D8, Square::E8, Square::F8, Square::G8, Square::H8,
     ];
     pub fn new(index: u8) -> Self {
         assert!(index < 64);
-        Self::ALL[index as usize].clone()
+        Self::ALL[index as usize]
     }
     pub fn get_file(self) -> File {
         File::new(self.index() % 8)
@@ -169,5 +168,27 @@ impl Square {
     }
     pub fn index(self) -> u8 {
         self as u8
+    }
+    pub fn format_to_uci(self) -> String {
+        let file = self.get_file();
+        let rank = self.get_rank();
+        let file_char: char = file.file_lower();
+        let rank_char: char = rank.rank_as_char();
+        String::from_iter([file_char, rank_char])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn test_squares_match_enums() {
+        let mut good: bool = true;
+        for (i, sq) in Square::ALL.iter().enumerate() {
+            if sq.index() != i as u8 {
+                good = false;
+            }
+        }
+        assert!(good);
     }
 }
