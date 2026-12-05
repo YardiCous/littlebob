@@ -5,6 +5,8 @@ pub struct Board {
     pub pieces: [[Bitboard; 6]; 2], // pieces[color][piece_type]
     move_counter: u64,
     castling_rights: u8,
+    king_position: [u8; 2], // [0] - White, [1] - Black
+    current_color: Color,
 }
 
 impl Board {
@@ -31,10 +33,21 @@ impl Board {
 
             castling_rights: 0b1111,
             move_counter: 1,
+            king_position: [4, 60],
+            current_color: Color::White,
         }
     }
     pub fn increment_move_counter(&mut self) {
         self.move_counter += 1;
+    }
+    pub fn get_king_position(&self) -> u8 {
+        self.king_position[self.current_color.index() as usize]
+    }
+    pub fn get_current_color(&self) -> Color {
+        self.current_color
+    }
+    pub fn change_king_position(&mut self, square: u8) {
+        self.king_position[self.current_color.index() as usize] = square;
     }
     pub fn piece_move(&mut self, piece: Piece, color: Color, old_square: u8, new_square: u8) {
         self.pieces[color.index() as usize][piece.index() as usize].set_bit(new_square);
