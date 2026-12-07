@@ -1,3 +1,4 @@
+#[derive(Debug, Clone, Copy)]
 pub struct Bitboard(pub u64);
 impl Bitboard {
     pub fn check_if_bit_set(&self, square: u8) -> bool {

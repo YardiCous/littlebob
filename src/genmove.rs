@@ -1,12 +1,208 @@
-use crate::{board::Board, color::Color, pieces::Piece, square::Square};
+use crate::{
+    bitboard::Bitboard,
+    board::Board,
+    color::Color,
+    r#move::{Move, MoveKind},
+    pieces::Piece,
+    square::{Rank, Square},
+};
 
 impl Board {
-    pub fn generate_legal_moves(&self) -> Self {
-        todo!();
-        // First loop through each Bitboard, determine each piece attacking squares,
-        // from there take those and put inside a lookup table for O(1) lookup for input
-        // what determines to be false is king in check, and either ally is occupying space or piece
-        // in check
+    pub fn generate_legal_moves(&mut self, color: Color) -> Vec<String> {
+        let mut all_moves: Vec<String> = Vec::new();
+        let color_index: usize = color.index() as usize;
+        let enemy_color_index: usize = color.flip().index() as usize;
+        for piece_index in 0..6usize {
+            let current_piece_board: Bitboard = self.pieces[color_index][piece_index];
+            let current_piece: Piece = Piece::get_piece(piece_index as u8);
+            let piece_vectors = Piece::get_vectors(current_piece, color);
+            for square in 0..=63 {
+                if current_piece_board.check_if_bit_set(square) {
+                    let current_square = Square::new(square);
+                    let (x, y) = (
+                        current_square.get_rank().index(),
+                        current_square.get_file().index(),
+                    );
+                    match current_piece {
+                        Piece::Pawn => {
+                            // Pawns can have multiple captures, EnPassant, Sideways along with
+                            // Twosquare moves and Onesquare moves
+                            let move_vectors: [(i8, i8); 1] = if color == Color::White {
+                                [(1, 0)]
+                            } else {
+                                [(-1, 0)]
+                            };
+                            for (dx, dy) in piece_vectors {
+                                let (nx, ny) = (x as i8 + dx, y as i8 + dy);
+                                if !Self::bound_check(nx, ny) {
+                                    continue;
+                                }
+                                let new_square = (nx * 8 + ny) as u8;
+                                for enemy_index in 0..6usize {
+                                    if self.pieces[enemy_color_index][enemy_index]
+                                        .check_if_bit_set(new_square)
+                                    {
+                                        self.piece_move(current_piece, color, square, new_square);
+                                        self.pieces[enemy_color_index][enemy_index]
+                                            .clear_bit(new_square);
+                                        let legal = !self.is_king_in_check(color);
+                                        self.piece_move(current_piece, color, new_square, square);
+                                        self.pieces[enemy_color_index][enemy_index]
+                                            .set_bit(new_square);
+                                        if legal {
+                                            all_moves.push(
+                                                (Move::new(
+                                                    Square::new(square),
+                                                    Square::new(new_square),
+                                                    MoveKind::Capture,
+                                                ))
+                                                .to_uci(),
+                                            );
+                                        }
+                                        break;
+                                    }
+                                }
+                            }
+                            for (dx, dy) in &move_vectors {
+                                let (nx, ny) = (x as i8 + dx, y as i8 + dy);
+                                if !Self::bound_check(nx, ny) {
+                                    continue;
+                                }
+                                let new_square = (nx * 8 + ny) as u8;
+                                let mut good = true;
+                                for i in 0..2 {
+                                    for j in 0..6 {
+                                        if self.pieces[i][j].check_if_bit_set(new_square) {
+                                            good = false;
+                                        }
+                                    }
+                                }
+                                if good {
+                                    self.piece_move(current_piece, color, square, new_square);
+                                    let legal = !self.is_king_in_check(color);
+                                    self.piece_move(current_piece, color, new_square, square);
+                                    if legal {
+                                        all_moves.push(
+                                            (Move::new(
+                                                Square::new(square),
+                                                Square::new(new_square),
+                                                MoveKind::Quiet,
+                                            ))
+                                            .to_uci(),
+                                        );
+                                    }
+                                }
+                            }
+                            let allowed_two_push_rank: Rank = if Color::White == color {
+                                Rank::Second
+                            } else {
+                                Rank::Seven
+                            };
+                            if current_square.get_rank() == allowed_two_push_rank {
+                                for (dx, dy) in &move_vectors {
+                                    let mut good = true;
+                                    for scalar in 1..=2 {
+                                        let (nx, ny) = (x as i8 + dx * scalar, y as i8 + dy);
+                                        if !Self::bound_check(nx, ny) {
+                                            continue;
+                                        }
+                                        let new_square = (nx * 8 + ny) as u8;
+                                        for i in 0..2 {
+                                            for j in 0..6 {
+                                                if self.pieces[i][j].check_if_bit_set(new_square) {
+                                                    good = false;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if good {
+                                        let new_square = (square as i8 + dx * 16) as u8;
+                                        // this should never run, if it does then bad things will
+                                        // happen
+                                        assert!((0..64).contains(&new_square));
+                                        self.piece_move(current_piece, color, square, new_square);
+                                        let legal = !self.is_king_in_check(color);
+                                        self.piece_move(current_piece, color, new_square, square);
+                                        if legal {
+                                            all_moves.push(
+                                                (Move::new(
+                                                    Square::new(square),
+                                                    Square::new(new_square),
+                                                    MoveKind::DoublePawnPush,
+                                                ))
+                                                .to_uci(),
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // Since Knight and King moves are not bound by a scale
+                        // Can be grouped together
+                        Piece::Knight | Piece::King => {
+                            for (dx, dy) in piece_vectors {
+                                let nx = x as i8 + dx;
+                                let ny = y as i8 + dy;
+                                if !Self::bound_check(nx, ny) {
+                                    continue;
+                                }
+                                let attack_square = (nx * 8 + ny) as u8;
+                                let mut move_flag = true;
+                                for second_piece_index in 0..6usize {
+                                    if self.pieces[color_index][second_piece_index]
+                                        .check_if_bit_set(attack_square)
+                                    {
+                                        move_flag = false;
+                                    }
+                                }
+                                if move_flag {
+                                    self.piece_move(current_piece, color, square, attack_square);
+                                    let mut attacked_piece: Option<usize> = None;
+                                    for enemy_piece_index in 0..6usize {
+                                        if self.pieces[enemy_color_index][enemy_piece_index]
+                                            .check_if_bit_set(attack_square)
+                                        {
+                                            self.pieces[enemy_color_index][enemy_piece_index]
+                                                .clear_bit(attack_square);
+                                            attacked_piece = Some(enemy_piece_index);
+                                            break;
+                                        }
+                                    }
+                                    if current_piece == Piece::King {
+                                        self.change_king_position(attack_square, color);
+                                    }
+                                    let legal = !self.is_king_in_check(color);
+                                    if let Some(p) = attacked_piece {
+                                        self.pieces[enemy_color_index][p].set_bit(attack_square);
+                                    }
+                                    self.piece_move(current_piece, color, attack_square, square);
+                                    if current_piece == Piece::King {
+                                        self.change_king_position(square, color);
+                                    }
+                                    if legal {
+                                        let target_square = Square::new(attack_square);
+                                        let move_kind = match attacked_piece {
+                                            Some(_) => MoveKind::Capture,
+                                            None => MoveKind::Quiet,
+                                        };
+                                        all_moves.push(
+                                            Move::new(current_square, target_square, move_kind)
+                                                .to_uci(),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+
+        all_moves
+    }
+    pub fn capture_check(&mut self, current_square: Square, new_square: Square) -> bool {
+        todo!()
     }
     pub fn is_king_in_check(&self, color: Color) -> bool {
         let king_square = Square::new(self.get_king_position(color));
@@ -22,7 +218,7 @@ impl Board {
             for scalar in 1..8i8 {
                 let nx = kx as i8 + dx * scalar;
                 let ny = ky as i8 + dy * scalar;
-                if !(0..8).contains(&nx) || !(0..8).contains(&ny) {
+                if !Self::bound_check(nx, ny) {
                     break;
                 }
 
@@ -35,6 +231,9 @@ impl Board {
                         Piece::Queen => true,
                         Piece::Rook => !diagonal,
                         Piece::Bishop => diagonal,
+
+                        // this checks if pawn is white or black and if the pawn can attack the king
+                        // based on its diagonal vectors
                         Piece::Pawn => {
                             scalar == 1
                                 && diagonal
@@ -53,13 +252,19 @@ impl Board {
         }
         for (dx, dy) in &Piece::KNIGHT_VECTORS {
             let (x, y) = (dx + kx as i8, dy + ky as i8);
-            if !(0..8).contains(&x) || !(0..8).contains(&y) {
+            if !Self::bound_check(x, y) {
                 continue;
             }
             let square = (x * 8 + y) as u8;
             if self.piece_at(Square::new(square)) == Some((oppo, Piece::Knight)) {
                 return true;
             }
+        }
+        false
+    }
+    fn bound_check(x: i8, y: i8) -> bool {
+        if (0..8).contains(&x) && (0..8).contains(&y) {
+            return true;
         }
         false
     }
@@ -78,15 +283,18 @@ mod tests {
         assert!(test_board.is_king_in_check(Color::White));
     }
     #[test]
-    fn debug_pieces() {
-        let b = Board::new();
-        eprintln!("White.flip() = {:?}", Color::White.flip());
-        eprintln!("d8 = {:?}", b.piece_at(Square::D8));
-        eprintln!("e8 = {:?}", b.piece_at(Square::E8));
-        eprintln!("e1 = {:?}", b.piece_at(Square::E1));
-        eprintln!(
-            "bit 59 set in black queen bb = {}",
-            b.pieces[1][Piece::Queen.index() as usize].check_if_bit_set(59)
-        );
+    fn test_generate_moves() {
+        let mut expected: Vec<String> = vec![
+            "a2a3", "b2b3", "c2c3", "d2d3", "e2e3", "f2f3", "g2g3", "h2h3", "a2a4", "b2b4", "c2c4",
+            "d2d4", "e2e4", "f2f4", "g2g4", "h2h4", "b1a3", "b1c3", "g1f3", "g1h3",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        let mut board = Board::new();
+        let mut got = board.generate_legal_moves(Color::White);
+        got.sort();
+        expected.sort();
+        assert_eq!(got, expected);
     }
 }

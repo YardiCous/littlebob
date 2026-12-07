@@ -40,7 +40,7 @@ impl Piece {
         (1, -2),
         (-1, -2),
         (-2, 1),
-        (2, -1),
+        (-2, -1),
     ];
     pub fn index(self) -> u8 {
         self as u8

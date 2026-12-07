@@ -71,7 +71,7 @@ impl File {
         self as u8
     }
 }
-#[derive(Clone, Copy)]
+#[derive(Debug, PartialEq, PartialOrd, Clone, Copy)]
 pub enum Rank {
     First = 0,
     Second,
