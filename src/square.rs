@@ -94,8 +94,10 @@ impl Rank {
         Rank::Eighth,
     ];
     pub const PROMOTION_RANK_WHITE: Self = Self::Eighth;
-
     pub const PROMOTION_RANK_BLACK: Self = Self::First;
+    pub const TWO_PUSH_RANK_WHITE: Self = Self::Second;
+    pub const TWO_PUSH_RANK_BLACK: Self = Self::Seven;
+
     /// index for ranks always have to be in the range of 0..=7 (0 indexed)
     /// Etc index = 1 -> Second
     ///     index = 8 -> False

@@ -1,15 +1,16 @@
 use crate::{
     bitboard::Bitboard,
     board::Board,
-    color::{self, Color},
+    castling::CastlingSide,
+    color::Color,
     r#move::{Move, MoveKind},
     pieces::Piece,
     square::{Rank, Square},
 };
 
 impl Board {
-    pub fn generate_legal_moves(&mut self, color: Color) -> Vec<String> {
-        let mut all_moves: Vec<String> = Vec::new();
+    pub fn generate_legal_moves(&mut self, color: Color) -> Vec<Move> {
+        let mut all_moves: Vec<Move> = Vec::new();
         let color_index: usize = color.index() as usize;
         let enemy_color_index: usize = color.flip().index() as usize;
         for piece_index in 0..6usize {
@@ -158,9 +159,9 @@ impl Board {
                             }
 
                             let allowed_two_push_rank: Rank = if Color::White == color {
-                                Rank::Second
+                                Rank::TWO_PUSH_RANK_WHITE
                             } else {
-                                Rank::Seven
+                                Rank::TWO_PUSH_RANK_BLACK
                             };
                             if current_square.get_rank() == allowed_two_push_rank {
                                 for (dx, dy) in &move_vectors {
@@ -312,6 +313,18 @@ impl Board {
             }
         }
 
+        let (king_side, queen_side) = CastlingSide::get_castlingside_based_on_color(color);
+        for side in [king_side, queen_side] {
+            if self.castling_move_valid(side) {
+                let (x, y) = Self::CASTLE_POSITION_ALL[side.index() as usize];
+                let move_kind = match side {
+                    CastlingSide::WhiteQueen | CastlingSide::BlackQueen => MoveKind::QueenCastle,
+                    CastlingSide::WhiteKing | CastlingSide::BlackKing => MoveKind::KingCastle,
+                };
+                Self::add_to_all_moves(&mut all_moves, x, y, move_kind);
+            }
+        }
+
         all_moves
     }
     pub fn legal_move(
@@ -327,29 +340,30 @@ impl Board {
         legal
     }
     pub fn add_to_all_moves(
-        all_moves: &mut Vec<String>,
+        all_moves: &mut Vec<Move>,
         current_square: u8,
         new_square: u8,
         move_kind: MoveKind,
     ) {
-        all_moves.push(
-            Move::new(
-                Square::new(current_square),
-                Square::new(new_square),
-                move_kind,
-            )
-            .to_uci(),
-        );
+        all_moves.push(Move::new(
+            Square::new(current_square),
+            Square::new(new_square),
+            move_kind,
+        ));
     }
-    pub fn capture_check(&mut self, current_square: Square, new_square: Square) -> bool {
-        todo!()
-    }
+    // pub fn capture_check(&mut self, current_square: Square, new_square: Square) -> bool {
+    //     todo!()
+    // }
     pub fn is_king_in_check(&self, color: Color) -> bool {
-        let king_square = Square::new(self.get_king_position(color));
-        let (kx, ky) = (
-            king_square.get_rank().index(),
-            king_square.get_file().index(),
-        );
+        let king_square = self.get_king_position(color);
+        self.is_square_attacked(color, king_square)
+    }
+    fn bound_check(x: i8, y: i8) -> bool {
+        (0..8).contains(&x) && (0..8).contains(&y)
+    }
+    pub fn is_square_attacked(&self, color: Color, sq: u8) -> bool {
+        let square = Square::new(sq);
+        let (kx, ky) = (square.get_rank().index(), square.get_file().index());
         let direction_vectors = Piece::get_vectors(Piece::King, color);
         let oppo = color.flip();
 
@@ -402,12 +416,6 @@ impl Board {
         }
         false
     }
-    fn bound_check(x: i8, y: i8) -> bool {
-        if (0..8).contains(&x) && (0..8).contains(&y) {
-            return true;
-        }
-        false
-    }
 }
 
 #[cfg(test)]
@@ -421,20 +429,5 @@ mod tests {
 
         test_board.change_king_position(49, Color::White);
         assert!(test_board.is_king_in_check(Color::White));
-    }
-    #[test]
-    fn test_generate_moves() {
-        let mut expected: Vec<String> = vec![
-            "a2a3", "b2b3", "c2c3", "d2d3", "e2e3", "f2f3", "g2g3", "h2h3", "a2a4", "b2b4", "c2c4",
-            "d2d4", "e2e4", "f2f4", "g2g4", "h2h4", "b1a3", "b1c3", "g1f3", "g1h3",
-        ]
-        .into_iter()
-        .map(|s| s.to_string())
-        .collect();
-        let mut board = Board::new();
-        let mut got = board.generate_legal_moves(Color::White);
-        got.sort();
-        expected.sort();
-        assert_eq!(got, expected);
     }
 }

@@ -5,7 +5,7 @@ pub struct Move {
     to: Square,
     kind: MoveKind,
 }
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq, PartialOrd)]
 pub enum MoveKind {
     Quiet,
     Capture,

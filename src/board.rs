@@ -1,14 +1,17 @@
 use crate::bitboard::Bitboard;
+use crate::castling::CastlingSide;
 use crate::color::Color;
+use crate::r#move::{Move, MoveKind};
 use crate::pieces::Piece;
 use crate::square::Square;
+#[derive(Debug, Clone)]
 pub struct Board {
     pub pieces: [[Bitboard; 6]; 2], // pieces[color][piece_type]
-    move_counter: u64,
-    castling_rights: u8,
-    king_position: [u8; 2], // [0] - White, [1] - Black
-    current_color: Color,
-    enpassant_square: Option<u8>,
+    pub(crate) move_counter: u32,
+    pub(crate) castling_rights: u8,
+    pub(crate) king_position: [u8; 2], // [0] - White, [1] - Black
+    pub(crate) current_color: Color,
+    pub(crate) enpassant_square: Option<u8>,
 }
 
 impl Board {
@@ -49,6 +52,25 @@ impl Board {
     pub fn get_current_color(&self) -> Color {
         self.current_color
     }
+    pub fn flip_color(&mut self) {
+        self.current_color = self.current_color.flip()
+    }
+    pub fn get_castling_rights(&self) -> u8 {
+        self.castling_rights
+    }
+    pub fn set_castling_rights(&mut self, mask: u8) {
+        self.castling_rights = mask;
+    }
+    fn update_castling_rights(&mut self, from: u8, to: u8) {
+        for side in CastlingSide::ALL {
+            let i = side.index() as usize;
+            let king_from = Self::CASTLE_POSITION_ALL[i].0;
+            let rook_from = Self::ROOK_POSTION_ALL[i].0;
+            if from == king_from || from == rook_from || to == rook_from {
+                self.castling_rights_clear_bit(side);
+            }
+        }
+    }
     pub fn piece_at(&self, square: Square) -> Option<(Color, Piece)> {
         let sq = square.index();
         for index in 0..2u8 {
@@ -59,6 +81,113 @@ impl Board {
             }
         }
         None
+    }
+    pub fn play_move(&mut self, input_move: Move) {
+        let square = input_move.get_from().index();
+        let target_square = input_move.get_to().index();
+        let color = self.get_current_color();
+        let color_index = color.index() as usize;
+        let enemy_color_index = color.flip().index() as usize;
+
+        match input_move.get_kind() {
+            crate::r#move::MoveKind::Quiet => {
+                for index in 0..2usize {
+                    for piece_index in 0..6usize {
+                        if self.pieces[index][piece_index].check_if_bit_set(square) {
+                            self.pieces[index][piece_index].clear_bit(square);
+                            self.pieces[index][piece_index].set_bit(target_square);
+                            break;
+                        }
+                    }
+                }
+                if self.pieces[color_index][Piece::King.index() as usize]
+                    .check_if_bit_set(target_square)
+                {
+                    self.change_king_position(target_square, color);
+                }
+            }
+
+            crate::r#move::MoveKind::KingCastle => {
+                let (king_side, _) = CastlingSide::get_castlingside_based_on_color(color);
+                self.move_king_and_rook_for_castling(king_side);
+            }
+            crate::r#move::MoveKind::QueenCastle => {
+                let (_, queen_side) = CastlingSide::get_castlingside_based_on_color(color);
+                self.move_king_and_rook_for_castling(queen_side);
+            }
+            crate::r#move::MoveKind::PromotionCapture(piece) => {
+                let pawn_index: usize = Piece::Pawn.index() as usize;
+                let piece_index: usize = Piece::index(piece) as usize;
+                if let Some((enemy_color, enemy_piece)) = self.piece_at(Square::new(target_square))
+                {
+                    let enemy_color_index: usize = enemy_color.index() as usize;
+                    let enemy_piece_index: usize = enemy_piece.index() as usize;
+                    self.pieces[enemy_color_index][enemy_piece_index].clear_bit(target_square);
+                }
+                if self.pieces[color_index][pawn_index].check_if_bit_set(square) {
+                    self.pieces[color_index][pawn_index].clear_bit(square);
+                }
+                self.pieces[color_index][piece_index].set_bit(target_square);
+            }
+            crate::r#move::MoveKind::Promotion(piece) => {
+                let pawn_index: usize = Piece::Pawn.index() as usize;
+                let piece_index: usize = Piece::index(piece) as usize;
+                if self.pieces[color_index][pawn_index].check_if_bit_set(square) {
+                    self.pieces[color_index][pawn_index].clear_bit(square);
+                }
+                self.pieces[color_index][piece_index].set_bit(target_square);
+            }
+            crate::r#move::MoveKind::Capture => {
+                for piece_index in 0..6usize {
+                    if self.pieces[color_index][piece_index].check_if_bit_set(square) {
+                        self.pieces[color_index][piece_index].clear_bit(square);
+                        self.pieces[color_index][piece_index].set_bit(target_square);
+                    }
+                }
+                for piece_index in 0..6usize {
+                    if self.pieces[enemy_color_index][piece_index].check_if_bit_set(target_square) {
+                        self.pieces[enemy_color_index][piece_index].clear_bit(target_square);
+                        break;
+                    }
+                }
+                if self.pieces[color_index][Piece::King.index() as usize]
+                    .check_if_bit_set(target_square)
+                {
+                    self.change_king_position(target_square, color);
+                }
+            }
+            crate::r#move::MoveKind::EnPassant => {
+                let delta: i8 = if color == Color::White { -8 } else { 8 };
+                let pawn_square = (target_square as i8 + delta) as u8;
+                let pawn_index = Piece::Pawn.index() as usize;
+                if self.pieces[color_index][pawn_index].check_if_bit_set(square) {
+                    self.pieces[color_index][pawn_index].clear_bit(square);
+                    self.pieces[color_index][pawn_index].set_bit(target_square);
+                }
+                if self.pieces[enemy_color_index][pawn_index].check_if_bit_set(pawn_square) {
+                    self.pieces[enemy_color_index][pawn_index].clear_bit(pawn_square);
+                }
+                self.clear_enpassant_square();
+            }
+            crate::r#move::MoveKind::DoublePawnPush => {
+                let delta = if color == Color::White { -8 } else { 8 };
+                let enpassant_square = (target_square as i8 + delta) as u8;
+                self.set_enpassant_sqaure(enpassant_square);
+                let pawn_index = Piece::Pawn.index() as usize;
+                if self.pieces[color_index][pawn_index].check_if_bit_set(square) {
+                    self.pieces[color_index][pawn_index].clear_bit(square);
+                    self.pieces[color_index][pawn_index].set_bit(target_square);
+                }
+            }
+        }
+        if self.get_enpassant_square().is_some()
+            && input_move.get_kind() != MoveKind::DoublePawnPush
+        {
+            self.clear_enpassant_square();
+        }
+        self.increment_move_counter();
+        self.flip_color();
+        self.update_castling_rights(square, target_square);
     }
     pub fn get_enpassant_square(&self) -> Option<u8> {
         self.enpassant_square
@@ -85,5 +214,18 @@ impl Board {
             }
         }
         false
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn perft_start_position() {
+        let mut board = Board::new();
+        assert_eq!(board.perft(1), 20);
+        assert_eq!(board.perft(2), 400);
+        assert_eq!(board.perft(3), 8_902);
+        assert_eq!(board.perft(4), 197_281);
     }
 }
