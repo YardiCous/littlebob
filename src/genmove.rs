@@ -1,7 +1,7 @@
 use crate::{
     bitboard::Bitboard,
     board::Board,
-    color::Color,
+    color::{self, Color},
     r#move::{Move, MoveKind},
     pieces::Piece,
     square::{Rank, Square},
@@ -50,16 +50,63 @@ impl Board {
                                         self.pieces[enemy_color_index][enemy_index]
                                             .set_bit(new_square);
                                         if legal {
-                                            all_moves.push(
-                                                (Move::new(
-                                                    Square::new(square),
-                                                    Square::new(new_square),
+                                            let promotion_rank = if color == Color::White {
+                                                Rank::PROMOTION_RANK_WHITE
+                                            } else {
+                                                Rank::PROMOTION_RANK_BLACK
+                                            };
+                                            let new_square_rank =
+                                                Square::new(new_square).get_rank();
+                                            if promotion_rank == new_square_rank {
+                                                for p in [
+                                                    Piece::Queen,
+                                                    Piece::Rook,
+                                                    Piece::Bishop,
+                                                    Piece::Knight,
+                                                ] {
+                                                    Self::add_to_all_moves(
+                                                        &mut all_moves,
+                                                        square,
+                                                        new_square,
+                                                        MoveKind::Promotion(p),
+                                                    );
+                                                }
+                                            } else {
+                                                Self::add_to_all_moves(
+                                                    &mut all_moves,
+                                                    square,
+                                                    new_square,
                                                     MoveKind::Capture,
-                                                ))
-                                                .to_uci(),
-                                            );
+                                                );
+                                            }
                                         }
                                         break;
+                                    }
+                                }
+                                if let Some(enpassant_square) = self.get_enpassant_square()
+                                    && enpassant_square == new_square
+                                {
+                                    self.piece_move(current_piece, color, square, new_square);
+                                    let enemy_square = if color == Color::White {
+                                        new_square - 8
+                                    } else {
+                                        new_square + 8
+                                    };
+                                    let pawn_index: usize = Piece::Pawn.index() as usize;
+                                    self.pieces[enemy_color_index][pawn_index]
+                                        .clear_bit(enemy_square);
+                                    let legal = !self.is_king_in_check(color);
+
+                                    self.piece_move(current_piece, color, new_square, square);
+                                    self.pieces[enemy_color_index][pawn_index]
+                                        .set_bit(enemy_square);
+                                    if legal {
+                                        Self::add_to_all_moves(
+                                            &mut all_moves,
+                                            square,
+                                            new_square,
+                                            MoveKind::EnPassant,
+                                        );
                                     }
                                 }
                             }
@@ -77,22 +124,39 @@ impl Board {
                                         }
                                     }
                                 }
-                                if good {
-                                    self.piece_move(current_piece, color, square, new_square);
-                                    let legal = !self.is_king_in_check(color);
-                                    self.piece_move(current_piece, color, new_square, square);
-                                    if legal {
-                                        all_moves.push(
-                                            (Move::new(
-                                                Square::new(square),
-                                                Square::new(new_square),
-                                                MoveKind::Quiet,
-                                            ))
-                                            .to_uci(),
+                                if good && self.legal_move(current_piece, square, new_square, color)
+                                {
+                                    let promotion_rank = if color == Color::White {
+                                        Rank::PROMOTION_RANK_WHITE
+                                    } else {
+                                        Rank::PROMOTION_RANK_BLACK
+                                    };
+                                    let to_rank = Square::new(new_square).get_rank();
+                                    if promotion_rank == to_rank {
+                                        for p in [
+                                            Piece::Queen,
+                                            Piece::Rook,
+                                            Piece::Bishop,
+                                            Piece::Knight,
+                                        ] {
+                                            Self::add_to_all_moves(
+                                                &mut all_moves,
+                                                square,
+                                                new_square,
+                                                MoveKind::Promotion(p),
+                                            );
+                                        }
+                                    } else {
+                                        Self::add_to_all_moves(
+                                            &mut all_moves,
+                                            square,
+                                            new_square,
+                                            MoveKind::Quiet,
                                         );
                                     }
                                 }
                             }
+
                             let allowed_two_push_rank: Rank = if Color::White == color {
                                 Rank::Second
                             } else {
@@ -120,18 +184,17 @@ impl Board {
                                         // this should never run, if it does then bad things will
                                         // happen
                                         assert!((0..64).contains(&new_square));
-                                        self.piece_move(current_piece, color, square, new_square);
-                                        let legal = !self.is_king_in_check(color);
-                                        self.piece_move(current_piece, color, new_square, square);
-                                        if legal {
-                                            all_moves.push(
-                                                (Move::new(
-                                                    Square::new(square),
-                                                    Square::new(new_square),
-                                                    MoveKind::DoublePawnPush,
-                                                ))
-                                                .to_uci(),
+
+                                        if self.legal_move(current_piece, square, new_square, color)
+                                        {
+                                            Self::add_to_all_moves(
+                                                &mut all_moves,
+                                                square,
+                                                new_square,
+                                                MoveKind::DoublePawnPush,
                                             );
+                                            // let enpassant_square = (square as i8 + dx * 8) as u8;
+                                            // self.set_enpassant_sqaure(enpassant_square);
                                         }
                                     }
                                 }
@@ -180,26 +243,103 @@ impl Board {
                                         self.change_king_position(square, color);
                                     }
                                     if legal {
-                                        let target_square = Square::new(attack_square);
                                         let move_kind = match attacked_piece {
                                             Some(_) => MoveKind::Capture,
                                             None => MoveKind::Quiet,
                                         };
-                                        all_moves.push(
-                                            Move::new(current_square, target_square, move_kind)
-                                                .to_uci(),
-                                        )
+                                        Self::add_to_all_moves(
+                                            &mut all_moves,
+                                            square,
+                                            attack_square,
+                                            move_kind,
+                                        );
                                     }
                                 }
                             }
                         }
-                        _ => {}
+                        _ => {
+                            for (dx, dy) in piece_vectors {
+                                for scalar in 1..8 {
+                                    let nx = x as i8 + dx * scalar;
+                                    let ny = y as i8 + dy * scalar;
+                                    if !Self::bound_check(nx, ny) {
+                                        break;
+                                    }
+                                    let attack_square = (nx * 8 + ny) as u8;
+                                    if (0..6).any(|p| {
+                                        self.pieces[color_index][p].check_if_bit_set(attack_square)
+                                    }) {
+                                        break;
+                                    }
+
+                                    self.piece_move(current_piece, color, square, attack_square);
+                                    let mut attacked_piece: Option<usize> = None;
+                                    for enemy_piece_index in 0..6usize {
+                                        if self.pieces[enemy_color_index][enemy_piece_index]
+                                            .check_if_bit_set(attack_square)
+                                        {
+                                            self.pieces[enemy_color_index][enemy_piece_index]
+                                                .clear_bit(attack_square);
+                                            attacked_piece = Some(enemy_piece_index);
+                                            break;
+                                        }
+                                    }
+                                    let legal = !self.is_king_in_check(color);
+                                    if let Some(p) = attacked_piece {
+                                        self.pieces[enemy_color_index][p].set_bit(attack_square);
+                                    }
+                                    self.piece_move(current_piece, color, attack_square, square);
+                                    if legal {
+                                        let move_kind = match attacked_piece {
+                                            Some(_) => MoveKind::Capture,
+                                            None => MoveKind::Quiet,
+                                        };
+                                        Self::add_to_all_moves(
+                                            &mut all_moves,
+                                            square,
+                                            attack_square,
+                                            move_kind,
+                                        );
+                                    }
+                                    if attacked_piece.is_some() {
+                                        break;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
 
         all_moves
+    }
+    pub fn legal_move(
+        &mut self,
+        piece: Piece,
+        square: u8,
+        target_square: u8,
+        color: Color,
+    ) -> bool {
+        self.piece_move(piece, color, square, target_square);
+        let legal = !self.is_king_in_check(color);
+        self.piece_move(piece, color, target_square, square);
+        legal
+    }
+    pub fn add_to_all_moves(
+        all_moves: &mut Vec<String>,
+        current_square: u8,
+        new_square: u8,
+        move_kind: MoveKind,
+    ) {
+        all_moves.push(
+            Move::new(
+                Square::new(current_square),
+                Square::new(new_square),
+                move_kind,
+            )
+            .to_uci(),
+        );
     }
     pub fn capture_check(&mut self, current_square: Square, new_square: Square) -> bool {
         todo!()
@@ -289,7 +429,7 @@ mod tests {
             "d2d4", "e2e4", "f2f4", "g2g4", "h2h4", "b1a3", "b1c3", "g1f3", "g1h3",
         ]
         .into_iter()
-        .map(String::from)
+        .map(|s| s.to_string())
         .collect();
         let mut board = Board::new();
         let mut got = board.generate_legal_moves(Color::White);

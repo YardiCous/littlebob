@@ -8,6 +8,7 @@ pub struct Board {
     castling_rights: u8,
     king_position: [u8; 2], // [0] - White, [1] - Black
     current_color: Color,
+    enpassant_square: Option<u8>,
 }
 
 impl Board {
@@ -36,6 +37,7 @@ impl Board {
             move_counter: 1,
             king_position: [4, 60],
             current_color: Color::White,
+            enpassant_square: None,
         }
     }
     pub fn increment_move_counter(&mut self) {
@@ -57,6 +59,15 @@ impl Board {
             }
         }
         None
+    }
+    pub fn get_enpassant_square(&self) -> Option<u8> {
+        self.enpassant_square
+    }
+    pub fn set_enpassant_sqaure(&mut self, square: u8) {
+        self.enpassant_square = Some(square)
+    }
+    pub fn clear_enpassant_square(&mut self) {
+        self.enpassant_square = None
     }
     pub fn change_king_position(&mut self, square: u8, color: Color) {
         self.king_position[color.index() as usize] = square;

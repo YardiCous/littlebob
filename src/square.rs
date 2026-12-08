@@ -83,7 +83,7 @@ pub enum Rank {
     Eighth,
 }
 impl Rank {
-    pub const ALL: [Rank; 8] = [
+    pub const ALL: [Self; 8] = [
         Rank::First,
         Rank::Second,
         Rank::Third,
@@ -93,6 +93,9 @@ impl Rank {
         Rank::Seven,
         Rank::Eighth,
     ];
+    pub const PROMOTION_RANK_WHITE: Self = Self::Eighth;
+
+    pub const PROMOTION_RANK_BLACK: Self = Self::First;
     /// index for ranks always have to be in the range of 0..=7 (0 indexed)
     /// Etc index = 1 -> Second
     ///     index = 8 -> False
@@ -101,7 +104,7 @@ impl Rank {
         assert!(index < 8);
         Self::ALL[index as usize]
     }
-    pub fn from_char(ch: char) -> Option<Rank> {
+    pub fn from_char(ch: char) -> Option<Self> {
         Some(match ch {
             '1' => Rank::First,
             '2' => Rank::Second,
