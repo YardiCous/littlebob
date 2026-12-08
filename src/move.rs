@@ -1,5 +1,5 @@
 use crate::{pieces::Piece, square::Square};
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq, PartialOrd)]
 pub struct Move {
     from: Square,
     to: Square,

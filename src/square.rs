@@ -137,7 +137,7 @@ impl Rank {
 }
 #[rustfmt::skip]
 #[repr(u8)]
-#[derive(Debug,Clone,Copy)]
+#[derive(Debug,Clone,Copy,PartialEq, PartialOrd)]
 pub enum Square {
     A1 = 0, B1, C1, D1, E1, F1, G1, H1,
     A2, B2, C2, D2, E2, F2, G2, H2,
