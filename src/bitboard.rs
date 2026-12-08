@@ -10,4 +10,7 @@ impl Bitboard {
     pub fn clear_bit(&mut self, square: u8) {
         self.0 &= !(1 << square)
     }
+    pub fn count(&self) -> u32 {
+        self.0.count_ones()
+    }
 }

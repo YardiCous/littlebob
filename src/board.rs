@@ -1,3 +1,5 @@
+use core::fmt;
+
 use crate::bitboard::Bitboard;
 use crate::castling::CastlingSide;
 use crate::color::Color;
@@ -214,6 +216,45 @@ impl Board {
             }
         }
         false
+    }
+}
+impl fmt::Display for Board {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        writeln!(f)?;
+        for rank in (0..8u8).rev() {
+            write!(f, "{}  ", rank + 1)?;
+            for file in 0..8u8 {
+                let sq = Square::new(rank * 8 + file);
+                let c = match self.piece_at(sq) {
+                    Some((color, piece)) => {
+                        let ch = match (color, piece) {
+                            (Color::Black, Piece::King) => '♔',
+                            (Color::Black, Piece::Queen) => '♕',
+                            (Color::Black, Piece::Rook) => '♖',
+                            (Color::Black, Piece::Bishop) => '♗',
+                            (Color::Black, Piece::Knight) => '♘',
+                            (Color::Black, Piece::Pawn) => '♙',
+                            (Color::White, Piece::King) => '♚',
+                            (Color::White, Piece::Queen) => '♛',
+                            (Color::White, Piece::Rook) => '♜',
+                            (Color::White, Piece::Bishop) => '♝',
+                            (Color::White, Piece::Knight) => '♞',
+                            (Color::White, Piece::Pawn) => '♟',
+                        };
+                        if color == Color::White {
+                            ch.to_ascii_uppercase()
+                        } else {
+                            ch
+                        }
+                    }
+                    None => '.',
+                };
+                write!(f, "{c} ")?;
+            }
+            writeln!(f)?;
+        }
+        writeln!(f, "\n   a b c d e f g h")?;
+        write!(f, "\n{:?} to move", self.get_current_color())
     }
 }
 #[cfg(test)]
